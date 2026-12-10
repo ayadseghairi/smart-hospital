@@ -14,9 +14,9 @@ async function main() {
   // Bootstrap the first SUPER_ADMIN from env vars (idempotent — no-op if one exists)
   await bootstrapSuperAdmin()
 
-  app.listen(env.PORT, () => {
+  app.listen(env.PORT, env.HOST, () => {
     logger.info(
-      { port: env.PORT, env: env.NODE_ENV, app: env.APP_NAME },
+      { host: env.HOST, port: env.PORT, env: env.NODE_ENV, app: env.APP_NAME },
       "server started"
     )
   })

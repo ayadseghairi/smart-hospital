@@ -5,7 +5,7 @@ import { Link } from "react-router-dom"
 import { Bot, MessageCircle, PhoneCall, MapPin, Send } from "lucide-react"
 import "./SmartAssistant.css"
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000/api/v1"
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5001/api/v1"
 
 async function askAssistant(message, lang) {
   const res = await fetch(`${API_BASE}/assistant/message`, {

@@ -5,7 +5,7 @@
 //   - Automatic 401 → refresh-token retry (once)
 //   - Uniform {data, error} response shape
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:4000/api/v1"
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5001/api/v1"
 
 let isRefreshing = false
 let refreshPromise = null

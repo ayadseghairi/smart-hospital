@@ -133,9 +133,31 @@ npm run dev
 
 | Service | URL |
 |---|---|
-| Frontend | `http://localhost:5173` |
-| API | `http://localhost:4000/api/v1` |
+| Frontend | `http://localhost:5000` |
+| API | `http://localhost:5001/api/v1` |
 | Mailpit inbox | `http://localhost:8025` |
+
+---
+
+## Production deployment on Linux
+
+The installer supports Ubuntu/Debian, Fedora, and Arch Linux. It installs Node.js 20+, PostgreSQL, and build tools; clones this repository into `/opt/delin`; prompts for the public hostname/IP and first super-admin credentials; creates the database and secrets; runs migrations and reference-data seeding; builds the app; and enables restart-on-failure systemd services for the frontend, API, and background worker.
+
+```bash
+git clone https://github.com/ayadseghairi/smart-hospital.git
+cd smart-hospital
+sudo bash runall.sh
+```
+
+The installer runs the production frontend on `127.0.0.1:5000` and the API on `127.0.0.1:5001`. These loopback-only listeners are intentional: the installer does not expose plain HTTP or open public firewall ports. For temporary private access, use an SSH tunnel:
+
+```bash
+ssh -L 5000:127.0.0.1:5000 -L 5001:127.0.0.1:5001 user@your-server
+```
+
+Then open `http://localhost:5000`. Check services with `systemctl status delin-backend delin-worker delin-frontend`, and follow logs with `journalctl -u delin-backend -u delin-worker -u delin-frontend -f`. The initial admin password is removed from the server environment after the account is created; change it at first login and enroll in two-factor authentication.
+
+Before public access, configure a trusted HTTPS reverse proxy and open only its TLS listener(s) in both the host and provider firewalls. Give the public proxy listeners ports 5000/5001 and move the application listeners to distinct loopback ports before forwarding; do not expose the current loopback ports directly over HTTP. Configure production SMTP before using real health or account data.
 
 ---
 
@@ -246,8 +268,8 @@ cd .. && npm run dev        # or open a new Git Bash at the project root
 
 | Service | URL |
 |---|---|
-| Frontend | `http://localhost:5173` |
-| API | `http://localhost:4000/api/v1` |
+| Frontend | `http://localhost:5000` |
+| API | `http://localhost:5001/api/v1` |
 | Mailpit inbox | `http://localhost:8025` |
 
 ### Windows-specific troubleshooting

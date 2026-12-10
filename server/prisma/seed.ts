@@ -6,6 +6,7 @@
 //   - Institution templates from prisma/data/khenchela-institutions.json
 // NO fake doctors, patients, appointments or reviews.
 
+import "dotenv/config"
 import { PrismaClient, InstitutionType, InstitutionSector, InstitutionStatus } from "@prisma/client"
 import { z } from "zod"
 import * as fs from "fs"

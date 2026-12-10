@@ -1,5 +1,5 @@
 # =============================================================================
-#  delin-backend.service — Delin Smart Care API server (port 4041)
+#  delin-backend.service — Delin Smart Care API server (port 5001)
 #
 #  Install:
 #    sudo cp /opt/delin/systemd/delin-backend.service /etc/systemd/system/
@@ -8,12 +8,13 @@
 # =============================================================================
 
 [Unit]
-Description=Delin Smart Care — Backend API (port 4041)
+Description=Delin Smart Care — Backend API (port 5001)
 Documentation=https://github.com/ayadseghairi/smart-hospital
 After=network-online.target postgresql.service
 Wants=network-online.target
 # Start after DB is ready
 Requires=postgresql.service
+StartLimitIntervalSec=0
 
 [Service]
 Type=simple
@@ -24,19 +25,16 @@ Group=delin
 WorkingDirectory=/opt/delin/server
 EnvironmentFile=/opt/delin/server/.env
 
-# Hardcoded port override (matches EnvironmentFile but explicit for clarity)
-Environment=PORT=4041
+Environment=PORT=5001
+Environment=HOST=127.0.0.1
 Environment=NODE_ENV=production
 
 # ── Run the compiled server ───────────────────────────────────────────────────
-ExecStartPre=/usr/bin/npx prisma migrate deploy
 ExecStart=/usr/bin/node dist/server.js
 
 # ── Restart policy ───────────────────────────────────────────────────────────
 Restart=always
 RestartSec=5s
-StartLimitIntervalSec=60s
-StartLimitBurst=5
 
 # ── Logging ──────────────────────────────────────────────────────────────────
 StandardOutput=journal

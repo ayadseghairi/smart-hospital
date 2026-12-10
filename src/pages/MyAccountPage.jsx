@@ -7,7 +7,7 @@ import { useAuth } from "../contexts/AuthContext"
 import { apiDelete } from "../api/client"
 import Layout from "../components/Layout"
 
-const API = import.meta.env.VITE_API_BASE_URL || "http://localhost:4000/api/v1"
+const API = import.meta.env.VITE_API_BASE_URL || "http://localhost:5001/api/v1"
 
 function downloadJson(data, filename) {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" })

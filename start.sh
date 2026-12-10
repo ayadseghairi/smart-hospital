@@ -27,10 +27,10 @@ LOG_DIR="$SCRIPT_DIR/.logs"
 DEPLOY_DIR="/opt/delin"
 SYSTEMD_DIR="/etc/systemd/system"
 
-FRONTEND_PORT=4040
-BACKEND_PORT=4041
+FRONTEND_PORT=5000
+BACKEND_PORT=5001
 
-SERVICES=(delin-backend delin-frontend)
+SERVICES=(delin-backend delin-worker delin-frontend)
 
 # ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -73,11 +73,11 @@ install_services() {
   # ── 2. Install npm dependencies ───────────────────────────────────────────
   log "Installing frontend dependencies…"
   cd "$DEPLOY_DIR"
-  npm install --omit=dev --no-audit --no-fund
+  npm ci --no-audit --no-fund
 
   log "Installing backend dependencies…"
   cd "$DEPLOY_DIR/server"
-  npm install --omit=dev --no-audit --no-fund
+  npm ci --no-audit --no-fund
 
   # ── 3. Build frontend ─────────────────────────────────────────────────────
   log "Building frontend…"
@@ -87,29 +87,30 @@ install_services() {
   # ── 4. Build backend ──────────────────────────────────────────────────────
   log "Building backend…"
   cd "$DEPLOY_DIR/server"
-  npm install --no-audit --no-fund   # need devDeps (tsc) for build
+  npm run db:generate
   npm run build
-  npm prune --omit=dev               # clean devDeps after build
+  npm run db:migrate:deploy
+  npm run seed
+  npm prune --omit=dev --no-audit --no-fund
 
-  # ── 5. Run DB migrations ──────────────────────────────────────────────────
-  log "Running database migrations…"
-  cd "$DEPLOY_DIR/server"
-  npx prisma migrate deploy
+  cd "$DEPLOY_DIR"
+  npm prune --omit=dev --no-audit --no-fund
 
-  # ── 6. Install systemd unit files ─────────────────────────────────────────
+  # ── 5. Install systemd unit files ─────────────────────────────────────────
   log "Installing systemd service files…"
   cp "$DEPLOY_DIR/systemd/delin-backend.service"  "$SYSTEMD_DIR/delin-backend.service"
+  cp "$DEPLOY_DIR/systemd/delin-worker.service"   "$SYSTEMD_DIR/delin-worker.service"
   cp "$DEPLOY_DIR/systemd/delin-frontend.service" "$SYSTEMD_DIR/delin-frontend.service"
 
   systemctl daemon-reload
 
-  # ── 7. Enable & start ─────────────────────────────────────────────────────
+  # ── 6. Enable & start ─────────────────────────────────────────────────────
   log "Enabling services (auto-start on boot)…"
-  systemctl enable delin-backend delin-frontend
+  systemctl enable delin-backend delin-worker delin-frontend
 
   log "Starting services…"
   systemctl restart delin-backend
-  sleep 2
+  systemctl restart delin-worker
   systemctl restart delin-frontend
 
   log ""
@@ -176,7 +177,7 @@ show_status() {
 # ─── Logs ────────────────────────────────────────────────────────────────────
 
 show_logs() {
-  journalctl -u delin-backend -u delin-frontend -n 100 -f
+  journalctl -u delin-backend -u delin-worker -u delin-frontend -n 100 -f
 }
 
 # ─── Dev mode (local, uses pm2) ──────────────────────────────────────────────

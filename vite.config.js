@@ -55,12 +55,12 @@ export default defineConfig({
     postcss: "./postcss.config.js",
   },
   server: {
-    port: 4040,
+    port: 5000,
     open: true,
   },
   build: {
     outDir: "dist",
-    sourcemap: true,
+    sourcemap: false,
     // Chunk size warnings at 500KB
     chunkSizeWarningLimit: 500,
   },
