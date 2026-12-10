@@ -59,8 +59,6 @@ jobs:
 
       - name: Audit prod dependencies (BLOCKING — high+critical only)
         # --omit=dev excludes dev-only vulns (vitest, vite, esbuild etc.)
-        # react-router/react-router-dom: 2 moderate vulns remain (fix requires v8 — major breaking change).
-        # They are below --audit-level=high so this step passes.
         run: npm audit --omit=dev --audit-level=high
 
       - name: Gitleaks — scan for secrets (BLOCKING)

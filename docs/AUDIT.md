@@ -162,7 +162,7 @@ Legend: ✅ EXISTS | ⚠️ PARTIAL | ❌ MISSING
 | `Cache-Control: no-store` on API responses | ✅ |
 | `Permissions-Policy` header | ✅ |
 | Gitleaks in CI | ✅ BLOCKING — `.github/workflows/frontend.yml` (removed `continue-on-error: true`) |
-| `npm audit` in CI | ✅ BLOCKING — server: `--omit=dev --audit-level=high --ignore-advisories 1243066`; frontend: `--omit=dev --audit-level=high`; both exit 0 verified locally |
+| `npm audit` in CI | ✅ BLOCKING — frontend and server production dependency audits report no vulnerabilities |
 | Doctor photo upload security | ❌ MISSING (upload not yet implemented) |
 | Refresh token family revocation on reuse | ✅ `refreshAccessToken` in `service.ts` — detects revoked token in family, revokes all siblings atomically |
 

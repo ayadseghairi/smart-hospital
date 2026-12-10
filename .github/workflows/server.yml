@@ -81,7 +81,7 @@ jobs:
 
       - name: Audit prod dependencies (BLOCKING — high+critical only)
         # --omit=dev excludes dev-only vulns (vitest, vite, esbuild etc.)
-        # Accepted advisory exceptions are listed and justified in scripts/audit-check.mjs.
+        # scripts/audit-check.mjs fails on every high or critical advisory.
         # npm has no --ignore-advisories flag that reliably affects exit code across
         # npm versions, so we pipe the JSON output through our own filter script.
         run: npm audit --omit=dev --json | node scripts/audit-check.mjs

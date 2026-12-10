@@ -20,8 +20,10 @@ async function main() {
   logger.info("pg-boss worker started")
 
   // ── Job handlers ──
-  await boss.work(REMINDER_JOB, async (job) => {
-    await processNotificationJob(job.data as { notificationId: string })
+  await boss.work(REMINDER_JOB, async (jobs) => {
+    for (const job of jobs) {
+      await processNotificationJob(job.data as { notificationId: string })
+    }
   })
 
   // ── Safety sweep every 5 minutes ──

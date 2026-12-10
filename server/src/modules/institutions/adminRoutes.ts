@@ -40,7 +40,7 @@ const updateInstSchema = z.object({
   email: z.string().email().optional(),
   website: z.string().url().optional().or(z.literal("")),
   hasEmergency24h: z.boolean().optional(),
-  openingHours: z.record(z.unknown()).optional(),
+  openingHours: z.record(z.string(), z.unknown()).optional(),
 })
 
 institutionAdminRouter.patch("/mine", validate(updateInstSchema), async (req, res, next) => {

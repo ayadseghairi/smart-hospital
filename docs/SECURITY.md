@@ -198,15 +198,15 @@
 | Sub-control | Status | Notes |
 |---|---|---|
 | Lockfiles committed | ✅ | `package-lock.json` present |
-| `npm audit` in CI (BLOCKING) | ✅ | Server: `--omit=dev --audit-level=high --ignore-advisories 1243066`; Frontend: `--omit=dev --audit-level=high`; both exit 0. `.github/workflows/server.yml` + `frontend.yml` — `continue-on-error` removed. |
-| Advisory 1243066 / GHSA-mrhx-c7xc-m3w5 (zod) | Accepted | Zod v3 memory exhaustion on oversized constrained collections. Fix = upgrade to zod v4 (breaking). **Mitigated by:** explicit `.max()` on all schemas, express body size limit (100 kb), rate limiting. Accepted risk; schedule zod v4 migration post-launch. |
+| `npm audit` in CI (BLOCKING) | ✅ | Server and frontend production dependency audits report no vulnerabilities. `.github/workflows/server.yml` + `frontend.yml` are blocking. |
+| Advisory 1243066 / GHSA-mrhx-c7xc-m3w5 (zod) | ✅ Fixed | Upgraded to Zod 4.6.7 and migrated affected API usages. |
 | Dependabot / Renovate | ❌ MISSING | — |
 | No CDN scripts | ✅ | `boxicons` uninstalled; all icons via tree-shaken `lucide-react` |
 | `eslint-plugin-security` | ❌ MISSING | — |
 | gitleaks in CI (BLOCKING) | ✅ | `.github/workflows/frontend.yml` — `continue-on-error` removed; `.gitleaks.toml` allowlist for CI placeholder values |
 | nodemailer upgraded | ✅ | Upgraded to 10.5.0 to clear critical/high CVEs |
 | argon2 upgraded | ✅ | Upgraded to 0.45.2 to clear critical CVEs |
-| react-router-dom upgraded | ✅ | Upgraded to 6.30.6; remaining 2 advisories are moderate (below threshold) |
+| react-router-dom upgraded | ✅ | Upgraded to 7.18.7; production audit is clean. |
 
 ### C12. Security tests
 
@@ -257,3 +257,4 @@
 |---|---|---|
 | 1.0 | 2025 | Initial audit and security hardening |
 | 2.0 | 2025-11-12 | TOTP 2FA end-to-end (AES-256-GCM, otpauth, ±1 step, replay protection, 10 hashed recovery codes, two-step login); refresh token family reuse detection; step-up re-auth (`POST /auth/step-up`); NEW_DEVICE_LOGIN email for staff; CI hardened (npm audit + gitleaks BLOCKING); zod advisory documented as accepted risk; nodemailer/argon2/react-router-dom upgraded; boxicons removed; EmergencyPage commune picker; ForceChangePasswordPage auth guard; InstitutionPage report-error link; OWNER_ACTIONS.md created |
+| 2.1 | 2026-12-10 | Upgraded React Router, Zod, pg-boss, and cross-spawn to patched releases; removed accepted Zod advisory from CI; migrated validation and job worker APIs. |

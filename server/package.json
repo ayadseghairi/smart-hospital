@@ -36,11 +36,11 @@
     "jsonwebtoken": "^9.0.2",
     "nodemailer": "^10.5.0",
     "otpauth": "^9.6.0",
-    "pg-boss": "^9.0.3",
+    "pg-boss": "^10.4.2",
     "pino": "^9.4.0",
     "pino-pretty": "^11.3.0",
     "qrcode": "^1.5.4",
-    "zod": "^3.23.8"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cookie-parser": "^1.4.7",
@@ -58,6 +58,7 @@
     "vitest": "^2.1.1"
   },
   "overrides": {
-    "tinypool": "^2.2.0"
+    "tinypool": "^2.2.0",
+    "cross-spawn": "^7.1.2"
   }
 }

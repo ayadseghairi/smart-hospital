@@ -10,7 +10,7 @@ export const registerSchema = z
     password: z.string().min(10, "Password must be at least 10 characters").max(128, "Password must not exceed 128 characters"),
     fullName: z.string().min(2).max(100),
     preferredLang: z.enum(["ar", "fr"]).default("ar"),
-    consent: z.literal(true, { errorMap: () => ({ message: "You must accept the terms" }) }),
+    consent: z.literal(true, { message: "You must accept the terms" }),
   })
   .refine((data) => data.phone || data.email, {
     message: "At least one of phone or email is required",

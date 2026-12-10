@@ -26,7 +26,7 @@ const envSchema = z
       .string()
       .optional()
       .transform((v) => v === "true" || v === "1")
-      .default("false")
+      .default(false)
       .pipe(z.boolean()),
     SMTP_HOST: z.string().optional(),
     SMTP_PORT: z.coerce.number().default(587),
@@ -34,7 +34,7 @@ const envSchema = z
       .string()
       .optional()
       .transform((v) => v === "true" || v === "1")
-      .default("false")
+      .default(false)
       .pipe(z.boolean()),
     SMTP_USER: z.string().optional(),
     SMTP_PASS: z.string().optional(),
