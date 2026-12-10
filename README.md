@@ -47,7 +47,7 @@ Services started:
 
 | Service | URL / address |
 |---|---|
-| PostgreSQL 16 | `localhost:5432` — db `delin_dev`, user `delin`, password `delin_dev_pass` |
+| PostgreSQL 16 | `localhost:5432` — db `delin_smart_care`, user `delin`, password `delinpass` |
 | Mailpit (email catcher) | `http://localhost:8025` — no real SMTP needed in dev |
 
 ### 3. Configure the backend
@@ -141,7 +141,7 @@ npm run dev
 
 ## Production deployment on Linux
 
-The installer supports Ubuntu/Debian, Fedora, and Arch Linux. It installs Node.js 20+, PostgreSQL, and build tools; clones this repository into `/opt/delin`; prompts for the public hostname/IP and first super-admin credentials; creates the database and secrets; runs migrations and reference-data seeding; builds the app; and enables restart-on-failure systemd services for the frontend, API, and background worker.
+The installer supports Ubuntu/Debian, Fedora, and Arch Linux. It installs Node.js 20+, PostgreSQL, and build tools; clones this repository into `/opt/delin`; creates the database and secrets; runs migrations and reference-data seeding; builds the production app; and enables systemd services for the frontend, API, and background worker with automatic restarts. On first installation, it prompts for the super-admin email, full name, and temporary password. It does not ask for a public hostname, configure TLS, or open firewall ports.
 
 ```bash
 git clone https://github.com/ayadseghairi/smart-hospital.git
@@ -149,15 +149,15 @@ cd smart-hospital
 sudo bash runall.sh
 ```
 
-The installer runs the production frontend on `127.0.0.1:5000` and the API on `127.0.0.1:5001`. These loopback-only listeners are intentional: the installer does not expose plain HTTP or open public firewall ports. For temporary private access, use an SSH tunnel:
+The installer runs the production frontend on `127.0.0.1:5000` and the API on `127.0.0.1:5001`. These loopback-only listeners are intentional: the installer does not expose plain HTTP or open public firewall ports. The frontend is also built with `http://localhost:5001/api/v1` as its API URL, so this setup is for local or private access, not direct public use. For temporary private access, use an SSH tunnel:
 
 ```bash
 ssh -L 5000:127.0.0.1:5000 -L 5001:127.0.0.1:5001 user@your-server
 ```
 
-Then open `http://localhost:5000`. Check services with `systemctl status delin-backend delin-worker delin-frontend`, and follow logs with `journalctl -u delin-backend -u delin-worker -u delin-frontend -f`. The initial admin password is removed from the server environment after the account is created; change it at first login and enroll in two-factor authentication.
+Then open `http://localhost:5000`. Check services with `systemctl status delin-backend delin-worker delin-frontend`, and follow logs with `journalctl -u delin-backend -u delin-worker -u delin-frontend -f`. The temporary admin password is removed from the server environment after the account is created; change it at first login and enroll in two-factor authentication.
 
-Before public access, configure a trusted HTTPS reverse proxy and open only its TLS listener(s) in both the host and provider firewalls. Give the public proxy listeners ports 5000/5001 and move the application listeners to distinct loopback ports before forwarding; do not expose the current loopback ports directly over HTTP. Configure production SMTP before using real health or account data.
+The installer does not configure public hosting. Before public use, deployment-specific configuration is required: build the frontend with its public HTTPS API URL, set the backend's public `APP_BASE_URL`, `API_BASE_URL`, and `CORS_ORIGIN`, and configure a trusted HTTPS reverse proxy (for example, TLS on port 443 forwarding to the loopback listeners). Do not expose the app's current ports directly over HTTP. Configure production SMTP before using real health or account data.
 
 ---
 
@@ -227,7 +227,7 @@ JWT_REFRESH_SECRET=<second output>
 MFA_ENCRYPTION_KEY=<third output — must be exactly 64 hex chars>
 ```
 
-The SMTP defaults (`SMTP_HOST=localhost`, `SMTP_PORT=1025`) already point to Mailpit — no changes needed for local email testing.
+To send test emails through Mailpit, configure the local SMTP settings as described in the [SMTP section](#smtp-configuration) below.
 
 ### 5. Migrate and seed (Git Bash)
 
@@ -364,10 +364,10 @@ MAIL_ENABLED=true
 SMTP_HOST=localhost
 SMTP_PORT=1025
 SMTP_SECURE=false
-SMTP_USER=
-SMTP_PASS=
+SMTP_USER=mailpit
+SMTP_PASS=mailpit
 ```
-Emails appear at `http://localhost:8025` — no real SMTP credentials needed.
+The server requires non-empty SMTP user and password values when mail is enabled. These example credentials work only with the local Mailpit configuration in `docker-compose.yml`; do not use them in production. Emails appear at `http://localhost:8025`.
 
 **Production:**
 Use a dedicated sending domain with SPF, DKIM and DMARC configured.
@@ -474,7 +474,7 @@ See `server/.env.example` for the full list. Key variables:
 ```bash
 npm run lint              # ESLint (frontend)
 cd server && npx tsc --noEmit   # TypeScript check (backend)
-cd server && npx vitest run     # 60+ unit tests
+cd server && npx vitest run     # Backend unit tests
 ```
 
 The ESLint config is in [`eslint.config.js`](./eslint.config.js).
