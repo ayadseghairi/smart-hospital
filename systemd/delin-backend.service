@@ -1,5 +1,5 @@
 # =============================================================================
-#  delin-backend.service — Delin Smart Care API server (port 5001)
+#  delin-backend.service — Delin Smart Care API server (private port 15001)
 #
 #  Install:
 #    sudo cp /opt/delin/systemd/delin-backend.service /etc/systemd/system/
@@ -8,7 +8,7 @@
 # =============================================================================
 
 [Unit]
-Description=Delin Smart Care — Backend API (port 5001)
+Description=Delin Smart Care — Backend API (private port 15001)
 Documentation=https://github.com/ayadseghairi/smart-hospital
 After=network-online.target postgresql.service
 Wants=network-online.target
@@ -25,7 +25,7 @@ Group=delin
 WorkingDirectory=/opt/delin/server
 EnvironmentFile=/opt/delin/server/.env
 
-Environment=PORT=5001
+Environment=PORT=15001
 Environment=HOST=127.0.0.1
 Environment=NODE_ENV=production
 

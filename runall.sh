@@ -7,6 +7,13 @@ APP_USER="delin"
 DATABASE_NAME="delin_smart_care"
 DATABASE_USER="delin"
 SYSTEM_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+PUBLIC_DOMAIN_DEFAULT="app.univ-khenchela.dz"
+FRONTEND_PUBLIC_PORT_DEFAULT="5000"
+API_PUBLIC_PORT_DEFAULT="5001"
+FRONTEND_APP_PORT="15000"
+API_APP_PORT="15001"
+ACME_WEBROOT="/var/www/letsencrypt"
+PUBLIC_SETTINGS_FILE="/etc/delin/deployment.conf"
 SERVICES=(delin-backend delin-worker delin-frontend)
 
 log() { printf '[%s] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
@@ -20,6 +27,7 @@ for command in systemctl runuser; do
   command -v "$command" >/dev/null 2>&1 || fail "Required command is missing: $command"
 done
 
+# shellcheck disable=SC1091
 source /etc/os-release
 DISTRO_ID="${ID,,}"
 DISTRO_LIKE=" ${ID_LIKE:-} "
@@ -29,7 +37,7 @@ install_packages() {
   case "$DISTRO_ID" in
     ubuntu|debian)
       apt-get update
-      apt-get install -y ca-certificates curl git iproute2 openssl \
+      apt-get install -y ca-certificates curl git iproute2 openssl nginx certbot \
         postgresql postgresql-contrib build-essential python3 pkg-config
       if [[ ! -x /usr/bin/node || ! -x /usr/bin/npm ]] ||
         ! /usr/bin/node -e 'process.exit(+process.versions.node.split(".")[0] >= 20 ? 0 : 1)'; then
@@ -38,8 +46,9 @@ install_packages() {
       fi
       ;;
     fedora)
-      dnf install -y ca-certificates curl git iproute openssl \
-        postgresql-server postgresql-contrib gcc-c++ make python3 pkgconf-pkg-config
+      dnf install -y ca-certificates curl git iproute openssl nginx certbot \
+        postgresql-server postgresql-contrib gcc-c++ make python3 pkgconf-pkg-config \
+        policycoreutils-python-utils
       if [[ ! -x /usr/bin/node || ! -x /usr/bin/npm ]] ||
         ! /usr/bin/node -e 'process.exit(+process.versions.node.split(".")[0] >= 20 ? 0 : 1)'; then
         curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
@@ -48,7 +57,7 @@ install_packages() {
       ;;
     arch)
       pacman -Syu --noconfirm --needed ca-certificates curl git iproute2 \
-        openssl postgresql base-devel nodejs npm
+        openssl nginx certbot postgresql base-devel nodejs npm
       ;;
     *)
       if [[ "$DISTRO_LIKE" == *" debian "* ]]; then
@@ -60,10 +69,296 @@ install_packages() {
 
   command -v git >/dev/null 2>&1 || fail "Git installation failed"
   command -v openssl >/dev/null 2>&1 || fail "OpenSSL installation failed"
+  command -v nginx >/dev/null 2>&1 || fail "Nginx installation failed"
+  command -v certbot >/dev/null 2>&1 || fail "Certbot installation failed"
   [[ -x /usr/bin/npm ]] || fail "npm was not installed at /usr/bin/npm"
   [[ -x /usr/bin/node ]] || fail "Node.js was not installed at /usr/bin/node"
   /usr/bin/node -e 'process.exit(+process.versions.node.split(".")[0] >= 20 ? 0 : 1)' ||
     fail "This application requires Node.js 20 or newer"
+}
+
+port_is_valid() {
+  local port="$1"
+  [[ "$port" =~ ^[1-9][0-9]{0,4}$ ]] &&
+    (( port <= 65535 )) &&
+    (( port == 443 || port >= 1024 )) &&
+    (( port != 80 && port != 5432 && port != FRONTEND_APP_PORT && port != API_APP_PORT ))
+}
+
+public_url() {
+  local port="$1"
+  if [[ "$port" == "443" ]]; then
+    printf 'https://%s' "$PUBLIC_DOMAIN"
+  else
+    printf 'https://%s:%s' "$PUBLIC_DOMAIN" "$port"
+  fi
+}
+
+read_saved_setting() {
+  local key="$1"
+  [[ -f "$PUBLIC_SETTINGS_FILE" ]] || return 0
+  awk -F= -v key="$key" '$1 == key { sub(/^[^=]*=/, ""); print; exit }' "$PUBLIC_SETTINGS_FILE"
+}
+
+prompt_public_settings() {
+  local input
+  local frontend_port api_port
+
+  PUBLIC_DOMAIN_DEFAULT="$(read_saved_setting PUBLIC_DOMAIN)"
+  PUBLIC_DOMAIN_DEFAULT="${PUBLIC_DOMAIN_DEFAULT:-app.univ-khenchela.dz}"
+  FRONTEND_PUBLIC_PORT_DEFAULT="$(read_saved_setting FRONTEND_PUBLIC_PORT)"
+  FRONTEND_PUBLIC_PORT_DEFAULT="${FRONTEND_PUBLIC_PORT_DEFAULT:-5000}"
+  API_PUBLIC_PORT_DEFAULT="$(read_saved_setting API_PUBLIC_PORT)"
+  API_PUBLIC_PORT_DEFAULT="${API_PUBLIC_PORT_DEFAULT:-5001}"
+  TLS_EMAIL_DEFAULT="$(read_saved_setting TLS_EMAIL)"
+
+  printf 'Public DNS hostname [%s]: ' "$PUBLIC_DOMAIN_DEFAULT"
+  read -r input
+  PUBLIC_DOMAIN="${input:-$PUBLIC_DOMAIN_DEFAULT}"
+  [[ "$PUBLIC_DOMAIN" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$ ]] ||
+    fail "Enter a valid DNS hostname without a URL scheme or port"
+
+  printf 'Public HTTPS frontend port [%s]: ' "$FRONTEND_PUBLIC_PORT_DEFAULT"
+  read -r frontend_port
+  FRONTEND_PUBLIC_PORT="${frontend_port:-$FRONTEND_PUBLIC_PORT_DEFAULT}"
+  port_is_valid "$FRONTEND_PUBLIC_PORT" ||
+    fail "The frontend port must be 443 or between 1024 and 65535, and cannot be 80 or an internal port"
+
+  printf 'Public HTTPS API port [%s]: ' "$API_PUBLIC_PORT_DEFAULT"
+  read -r api_port
+  API_PUBLIC_PORT="${api_port:-$API_PUBLIC_PORT_DEFAULT}"
+  port_is_valid "$API_PUBLIC_PORT" ||
+    fail "The API port must be 443 or between 1024 and 65535, and cannot be 80 or an internal port"
+  [[ "$API_PUBLIC_PORT" != "$FRONTEND_PUBLIC_PORT" ]] ||
+    fail "The frontend and API public ports must be different"
+
+  printf 'Email for TLS certificate notifications [%s]: ' "${TLS_EMAIL_DEFAULT:-}"
+  read -r input
+  TLS_EMAIL="${input:-$TLS_EMAIL_DEFAULT}"
+  [[ "$TLS_EMAIL" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] ||
+    fail "Enter a valid email address for certificate notifications"
+
+  FRONTEND_URL="$(public_url "$FRONTEND_PUBLIC_PORT")"
+  API_ORIGIN="$(public_url "$API_PUBLIC_PORT")"
+  API_BASE_URL="${API_ORIGIN}/api/v1"
+
+  install -d -m 0755 "$(dirname "$PUBLIC_SETTINGS_FILE")"
+  printf 'PUBLIC_DOMAIN=%s\nFRONTEND_PUBLIC_PORT=%s\nAPI_PUBLIC_PORT=%s\nTLS_EMAIL=%s\n' \
+    "$PUBLIC_DOMAIN" "$FRONTEND_PUBLIC_PORT" "$API_PUBLIC_PORT" "$TLS_EMAIL" \
+    > "$PUBLIC_SETTINGS_FILE"
+  chmod 0600 "$PUBLIC_SETTINGS_FILE"
+}
+
+open_public_firewall_ports() {
+  local port
+  local ports=(80 "$FRONTEND_PUBLIC_PORT" "$API_PUBLIC_PORT")
+
+  if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+    local zone
+    zone="$(firewall-cmd --get-active-zones | awk 'NR == 1 { print $1 }')"
+    zone="${zone:-$(firewall-cmd --get-default-zone)}"
+    for port in "${ports[@]}"; do
+      firewall-cmd --permanent --zone="$zone" --add-port="${port}/tcp" >/dev/null
+    done
+    firewall-cmd --reload
+    log "Opened TCP ports ${ports[*]} in firewalld"
+  elif command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q '^Status: active'; then
+    for port in "${ports[@]}"; do
+      ufw allow "${port}/tcp" >/dev/null
+    done
+    log "Opened TCP ports ${ports[*]} in UFW"
+  else
+    log "No active UFW or firewalld detected; ensure the host/provider firewall allows TCP ports ${ports[*]}"
+  fi
+}
+
+configure_selinux_for_nginx() {
+  local port
+  local port_mapping
+  local port_type
+  local port_scope
+  local ports=(80 "$FRONTEND_PUBLIC_PORT" "$API_PUBLIC_PORT")
+
+  if ! command -v getenforce >/dev/null 2>&1 || [[ "$(getenforce)" != "Enforcing" ]]; then
+    return
+  fi
+
+  command -v semanage >/dev/null 2>&1 || fail "Install semanage to configure SELinux for Nginx"
+  command -v setsebool >/dev/null 2>&1 || fail "Install setsebool to configure SELinux for Nginx"
+  setsebool -P httpd_can_network_connect 1
+
+  for port in "${ports[@]}"; do
+    port_mapping="$(semanage port -l | awk -v wanted="$port" '
+      $2 == "tcp" {
+        values = ""
+        for (i = 3; i <= NF; i++) values = values $i
+        gsub(/,/, " ", values)
+        count = split(values, items, /[[:space:]]+/)
+        for (i = 1; i <= count; i++) {
+          if (items[i] == "") continue
+          parts = split(items[i], bounds, "-")
+          low = bounds[1] + 0
+          high = (parts > 1 ? bounds[2] + 0 : low)
+          if (wanted >= low && wanted <= high) {
+            if (parts == 1) exact = $1
+            else range = $1
+          }
+        }
+      }
+      END {
+        if (exact != "") print exact "|exact"
+        else if (range != "") print range "|range"
+      }
+    ')"
+    port_type="${port_mapping%%|*}"
+    port_scope="${port_mapping##*|}"
+    if [[ "$port_type" == "http_port_t" ]]; then
+      continue
+    elif [[ "$port_scope" == "exact" ]]; then
+      log "Assigning TCP port $port from SELinux type $port_type to http_port_t for Nginx"
+      semanage port -m -t http_port_t -p tcp "$port"
+    else
+      semanage port -a -t http_port_t -p tcp "$port"
+    fi
+  done
+}
+
+configure_nginx_and_tls() {
+  local nginx_dir="/etc/nginx/conf.d"
+  local config_file="${nginx_dir}/delin.conf"
+  local acme_config="${nginx_dir}/delin-acme.conf"
+  local certificate_dir="/etc/letsencrypt/live/${PUBLIC_DOMAIN}"
+  local certbot_bin
+  local renewal_timer=""
+
+  configure_selinux_for_nginx
+  install -d -m 0755 "$ACME_WEBROOT/.well-known/acme-challenge" "$nginx_dir"
+  if [[ ! -f "$config_file" ]] || ! grep -Fq "server_name ${PUBLIC_DOMAIN};" "$config_file"; then
+    cat > "$acme_config" <<NGINX
+server {
+    listen 80;
+    server_name ${PUBLIC_DOMAIN};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root ${ACME_WEBROOT};
+        default_type text/plain;
+        try_files \$uri =404;
+    }
+
+    location / {
+        return 404;
+    }
+}
+NGINX
+    nginx -t || fail "Nginx configuration is invalid before certificate issuance"
+    systemctl enable --now nginx
+    systemctl reload nginx
+  else
+    nginx -t || fail "Existing Nginx configuration is invalid"
+    systemctl enable --now nginx
+    systemctl reload nginx
+  fi
+
+  certbot_bin="$(command -v certbot)"
+  "$certbot_bin" certonly --non-interactive --agree-tos \
+    --email "$TLS_EMAIL" --webroot -w "$ACME_WEBROOT" \
+    -d "$PUBLIC_DOMAIN" --keep-until-expiring
+
+  cat > "$config_file" <<NGINX
+server {
+    listen 80;
+    server_name ${PUBLIC_DOMAIN};
+
+    location ^~ /.well-known/acme-challenge/ {
+        root ${ACME_WEBROOT};
+        default_type text/plain;
+        try_files \$uri =404;
+    }
+
+    location / {
+        return 404;
+    }
+}
+
+server {
+    listen ${FRONTEND_PUBLIC_PORT} ssl;
+    server_name ${PUBLIC_DOMAIN};
+
+    ssl_certificate ${certificate_dir}/fullchain.pem;
+    ssl_certificate_key ${certificate_dir}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:${FRONTEND_APP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+
+server {
+    listen ${API_PUBLIC_PORT} ssl;
+    server_name ${PUBLIC_DOMAIN};
+
+    ssl_certificate ${certificate_dir}/fullchain.pem;
+    ssl_certificate_key ${certificate_dir}/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location / {
+        proxy_pass http://127.0.0.1:${API_APP_PORT};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+NGINX
+  rm -f "$acme_config"
+  nginx -t || fail "Final Nginx configuration is invalid"
+  systemctl reload nginx
+
+  install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
+  cat > /etc/letsencrypt/renewal-hooks/deploy/reload-nginx <<'HOOK'
+#!/bin/sh
+/usr/bin/systemctl reload nginx
+HOOK
+  chmod 0755 /etc/letsencrypt/renewal-hooks/deploy/reload-nginx
+
+  if systemctl cat certbot.timer >/dev/null 2>&1; then
+    renewal_timer="certbot.timer"
+  elif systemctl cat certbot-renew.timer >/dev/null 2>&1; then
+    renewal_timer="certbot-renew.timer"
+  else
+    cat > /etc/systemd/system/delin-certbot-renew.service <<SYSTEMD
+[Unit]
+Description=Renew Delin TLS certificate
+
+[Service]
+Type=oneshot
+ExecStart=${certbot_bin} renew --quiet
+SYSTEMD
+    cat > /etc/systemd/system/delin-certbot-renew.timer <<'SYSTEMD'
+[Unit]
+Description=Daily renewal check for Delin TLS certificate
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+SYSTEMD
+    renewal_timer="delin-certbot-renew.timer"
+  fi
+
+  systemctl daemon-reload
+  systemctl enable --now "$renewal_timer"
+  log "Certificate renewal is enabled with ${renewal_timer}"
 }
 
 setup_postgres() {
@@ -100,8 +395,6 @@ clone_or_update() {
 
 prompt_configuration() {
   local admin_password confirm_password local_part
-  FRONTEND_URL="http://localhost:5000"
-  API_BASE_URL="http://localhost:5001/api/v1"
 
   if [[ ! -f "$INSTALL_DIR/server/.env" ]]; then
     printf 'Super-admin email address: '
@@ -112,7 +405,7 @@ prompt_configuration() {
     printf 'Super-admin full name: '
     read -r ADMIN_FULL_NAME
     [[ -n "$ADMIN_FULL_NAME" ]] || fail "The super-admin name is required"
-    [[ "$ADMIN_FULL_NAME" != *'"'* && "$ADMIN_FULL_NAME" != *'\'* ]] ||
+    [[ "$ADMIN_FULL_NAME" != *'"'* && "$ADMIN_FULL_NAME" != *\\* ]] ||
       fail "Do not use a double quote or backslash in the name"
 
     while true; do
@@ -129,7 +422,7 @@ prompt_configuration() {
         printf 'Password must be between 16 and 128 characters.\n'
         continue
       }
-      [[ "$admin_password" != *'"'* && "$admin_password" != *'\'* ]] || {
+      [[ "$admin_password" != *'"'* && "$admin_password" != *\\* ]] || {
         printf 'Do not use a double quote or backslash in the password.\n'
         continue
       }
@@ -174,7 +467,7 @@ create_environment() {
     API_BASE_URL="${API_BASE_URL%/api/v1}" CORS_ORIGIN="$FRONTEND_URL" \
     SUPER_ADMIN_EMAIL="$ADMIN_EMAIL" SUPER_ADMIN_FULL_NAME="$ADMIN_FULL_NAME" \
     SUPER_ADMIN_INITIAL_PASSWORD="$ADMIN_PASSWORD" \
-    /usr/bin/node <<'NODE'
+    API_APP_PORT="$API_APP_PORT" /usr/bin/node <<'NODE'
 const fs = require("node:fs")
 const value = (name) => JSON.stringify(process.env[name] ?? "")
 const lines = [
@@ -187,7 +480,7 @@ const lines = [
   `APP_BASE_URL=${value("APP_BASE_URL")}`,
   `API_BASE_URL=${value("API_BASE_URL")}`,
   `CORS_ORIGIN=${value("CORS_ORIGIN")}`,
-  "PORT=5001",
+  `PORT=${process.env.API_APP_PORT}`,
   "HOST=127.0.0.1",
   "NODE_ENV=production",
   "TZ=Africa/Algiers",
@@ -207,7 +500,7 @@ NODE
       -e "s|^APP_BASE_URL=.*|APP_BASE_URL=${FRONTEND_URL}|" \
       -e "s|^API_BASE_URL=.*|API_BASE_URL=${API_BASE_URL%/api/v1}|" \
       -e "s|^CORS_ORIGIN=.*|CORS_ORIGIN=${FRONTEND_URL}|" \
-      -e 's|^PORT=.*|PORT=5001|' \
+      -e "s|^PORT=.*|PORT=${API_APP_PORT}|" \
       -e 's|^HOST=.*|HOST=127.0.0.1|' \
       -e 's|^NODE_ENV=.*|NODE_ENV=production|' \
       "$INSTALL_DIR/server/.env"
@@ -218,11 +511,13 @@ NODE
 
   printf 'VITE_API_BASE_URL=%s\n' "$API_BASE_URL" > "$INSTALL_DIR/.env.local"
   chmod 600 "$INSTALL_DIR/server/.env" "$INSTALL_DIR/.env.local"
+  chown "$APP_USER:$APP_USER" "$INSTALL_DIR/server/.env" "$INSTALL_DIR/.env.local"
 }
 
 run_as_app() {
   local working_dir="$1"
   shift
+  # shellcheck disable=SC2016
   runuser -u "$APP_USER" -- env HOME="$INSTALL_DIR" PATH="$SYSTEM_PATH" \
     bash -c 'cd "$1"; shift; exec "$@"' _ "$working_dir" "$@"
 }
@@ -233,7 +528,23 @@ verify_loopback_listener() {
     fail "The application is not listening on 127.0.0.1:$port"
 }
 
+verify_public_listener() {
+  local port="$1"
+  ss -ltnH "sport = :$port" | grep -q . ||
+    fail "Nginx is not listening on public port $port"
+}
+
+verify_public_endpoint() {
+  local url="$1"
+  local port="$2"
+  curl --fail --silent --show-error --noproxy '*' \
+    --resolve "${PUBLIC_DOMAIN}:${port}:127.0.0.1" "$url" >/dev/null ||
+    fail "The public HTTPS endpoint is not responding: $url"
+}
+
 main() {
+  prompt_public_settings
+
   log "Installing prerequisites for $DISTRO_ID"
   install_packages
   setup_postgres
@@ -255,6 +566,7 @@ main() {
   run_as_app "$INSTALL_DIR/server" npm ci --no-audit --no-fund
   run_as_app "$INSTALL_DIR/server" npm run db:generate
   run_as_app "$INSTALL_DIR/server" npm run build
+  # shellcheck disable=SC2016
   run_as_app "$INSTALL_DIR/server" node -e '
     require("dotenv").config()
     const { checkBootstrapPassword } = require("./dist/lib/passwordPolicy")
@@ -282,7 +594,7 @@ main() {
   log "Waiting for the API to become ready"
   local ready=false
   for _ in {1..30}; do
-    if curl --fail --silent http://127.0.0.1:5001/health >/dev/null; then
+    if curl --fail --silent "http://127.0.0.1:${API_APP_PORT}/health" >/dev/null; then
       ready=true
       break
     fi
@@ -302,17 +614,23 @@ main() {
 
   systemctl restart delin-worker delin-frontend
 
-  curl --fail --silent http://127.0.0.1:5000/ >/dev/null ||
-    fail "The frontend is not responding on port 5000"
-  verify_loopback_listener 5000
-  verify_loopback_listener 5001
+  log "Opening firewall ports and configuring public HTTPS"
+  open_public_firewall_ports
+  configure_nginx_and_tls
+
+  verify_public_endpoint "${FRONTEND_URL}/" "$FRONTEND_PUBLIC_PORT"
+  verify_public_endpoint "${API_ORIGIN}/health" "$API_PUBLIC_PORT"
+  verify_loopback_listener "$FRONTEND_APP_PORT"
+  verify_loopback_listener "$API_APP_PORT"
+  verify_public_listener "$FRONTEND_PUBLIC_PORT"
+  verify_public_listener "$API_PUBLIC_PORT"
   log "Installation complete. Frontend: $FRONTEND_URL"
   log "Backend API: ${API_BASE_URL}"
-  log "Check services: systemctl status delin-backend delin-worker delin-frontend"
-  log "Follow logs: journalctl -u delin-backend -u delin-worker -u delin-frontend -f"
+  log "Check services: systemctl status nginx delin-backend delin-worker delin-frontend"
+  log "Follow logs: journalctl -u nginx -u delin-backend -u delin-worker -u delin-frontend -f"
   log "Change the admin password at first login, then enroll in two-factor authentication."
-  log "Security mode: both services are bound to loopback; public firewall ports were not opened."
-  log "Use an SSH tunnel for private access. Configure a trusted HTTPS reverse proxy before public use."
+  log "Certbot certificate renewal is enabled with a systemd timer."
+  log "Port 80 is used only for TLS certificate validation; the website is served on the selected HTTPS frontend port."
 }
 
 main "$@"

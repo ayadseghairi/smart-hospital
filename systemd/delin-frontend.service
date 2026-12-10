@@ -1,5 +1,5 @@
 # =============================================================================
-#  delin-frontend.service — Delin Smart Care production frontend (port 5000)
+#  delin-frontend.service — Delin Smart Care production frontend (private port 15000)
 #
 #  Install:
 #    sudo cp /opt/delin/systemd/delin-frontend.service /etc/systemd/system/
@@ -8,7 +8,7 @@
 # =============================================================================
 
 [Unit]
-Description=Delin Smart Care — Frontend (port 5000)
+Description=Delin Smart Care — Frontend (private port 15000)
 Documentation=https://github.com/ayadseghairi/smart-hospital
 After=network-online.target delin-backend.service
 Wants=network-online.target
@@ -21,7 +21,7 @@ Group=delin
 
 # ── Working directory & environment ─────────────────────────────────────────
 WorkingDirectory=/opt/delin
-Environment=PORT=5000
+Environment=PORT=15000
 Environment=HOST=127.0.0.1
 
 Environment=NODE_ENV=production

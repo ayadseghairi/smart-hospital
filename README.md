@@ -141,7 +141,7 @@ npm run dev
 
 ## Production deployment on Linux
 
-The installer supports Ubuntu/Debian, Fedora, and Arch Linux. It installs Node.js 20+, PostgreSQL, and build tools; clones this repository into `/opt/delin`; creates the database and secrets; runs migrations and reference-data seeding; builds the production app; and enables systemd services for the frontend, API, and background worker with automatic restarts. On first installation, it prompts for the super-admin email, full name, and temporary password. It does not ask for a public hostname, configure TLS, or open firewall ports.
+The installer supports Ubuntu/Debian, Fedora, and Arch Linux. It installs Node.js 20+, PostgreSQL, Nginx, and Certbot; clones this repository into `/opt/delin`; creates the database and secrets; runs migrations and reference-data seeding; builds the production app; and enables systemd services for the frontend, API, and background worker with automatic restarts. It prompts for the public DNS hostname, HTTPS ports for the frontend and API, and a certificate contact email. On first installation, it also prompts for the super-admin email, full name, and temporary password. The default hostname is `app.univ-khenchela.dz`; the default public ports are 5000 (frontend) and 5001 (API). You can change them at the prompts.
 
 ```bash
 git clone https://github.com/ayadseghairi/smart-hospital.git
@@ -149,15 +149,11 @@ cd smart-hospital
 sudo bash runall.sh
 ```
 
-The installer runs the production frontend on `127.0.0.1:5000` and the API on `127.0.0.1:5001`. These loopback-only listeners are intentional: the installer does not expose plain HTTP or open public firewall ports. The frontend is also built with `http://localhost:5001/api/v1` as its API URL, so this setup is for local or private access, not direct public use. For temporary private access, use an SSH tunnel:
+Nginx obtains and renews a Let's Encrypt certificate, then exposes the frontend and API over HTTPS on the selected public ports. The default frontend port is 5000; pressing Enter keeps that default, while entering another valid port changes it. The application processes remain bound to loopback (`127.0.0.1:15000` for the frontend and `127.0.0.1:15001` for the API); Nginx proxies public traffic to them. The application is not served on port 80; that port is used only for certificate validation. If UFW or firewalld is already active, the installer adds rules for TCP 80 and the selected public ports. The server/provider firewall must also allow these ports.
 
-```bash
-ssh -L 5000:127.0.0.1:5000 -L 5001:127.0.0.1:5001 user@your-server
-```
+With the default ports, open `https://app.univ-khenchela.dz:5000`; the API is available at `https://app.univ-khenchela.dz:5001/api/v1`. If you selected different ports, use those in the URLs. Check services with `systemctl status nginx delin-backend delin-worker delin-frontend`, and follow logs with `journalctl -u nginx -u delin-backend -u delin-worker -u delin-frontend -f`. The temporary admin password is removed from the server environment after the account is created; change it at first login and enroll in two-factor authentication.
 
-Then open `http://localhost:5000`. Check services with `systemctl status delin-backend delin-worker delin-frontend`, and follow logs with `journalctl -u delin-backend -u delin-worker -u delin-frontend -f`. The temporary admin password is removed from the server environment after the account is created; change it at first login and enroll in two-factor authentication.
-
-The installer does not configure public hosting. Before public use, deployment-specific configuration is required: build the frontend with its public HTTPS API URL, set the backend's public `APP_BASE_URL`, `API_BASE_URL`, and `CORS_ORIGIN`, and configure a trusted HTTPS reverse proxy (for example, TLS on port 443 forwarding to the loopback listeners). Do not expose the app's current ports directly over HTTP. Configure production SMTP before using real health or account data.
+Before running the installer, ensure the hostname resolves to this server and that inbound TCP port 80 and the selected HTTPS ports are permitted by the hosting provider. Certificate issuance will fail until public DNS and HTTP validation are reachable. Configure production SMTP before using real health or account data.
 
 ---
 
